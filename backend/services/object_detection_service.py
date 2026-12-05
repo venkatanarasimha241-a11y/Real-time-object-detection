@@ -1,0 +1,80 @@
+"""Object detection service supporting fast OpenCV YOLO and optional OwlViT open-vocabulary models."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import List, Optional
+
+import numpy as np
+
+from ai.recognition.object_detector import (
+    BaseObjectDetector,
+    ObjectDetection,
+    OwlViTObjectDetector,
+    YOLOOpenCVObjectDetector,
+)
+from backend.config import Settings, get_settings
+from backend.utils.logger import get_app_logger
+
+logger = get_app_logger("smart_campus.object_detection")
+
+
+class ObjectDetectionService:
+    """Provides resilient object detection (YOLO via OpenCV DNN by default, or OwlViT)."""
+
+    def __init__(
+        self,
+        detector: Optional[BaseObjectDetector] = None,
+        settings: Optional[Settings] = None,
+    ) -> None:
+        self._settings = settings or get_settings()
+        self._detector = detector
+        self._load_error: Optional[str] = None
+
+    def _get_detector(self) -> BaseObjectDetector:
+        if self._detector is not None:
+            return self._detector
+        try:
+            if self._settings.object_detector_backend == "owlvit":
+                self._detector = OwlViTObjectDetector(
+                    model_name=self._settings.object_detection_model,
+                    score_threshold=self._settings.object_detection_threshold,
+                    default_labels=self._settings.object_detection_labels,
+                )
+            else:
+                self._detector = YOLOOpenCVObjectDetector(
+                    cfg_path=self._settings.yolo_cfg_path,
+                    weights_path=self._settings.yolo_weights_path,
+                    names_path=self._settings.yolo_names_path,
+                    score_threshold=self._settings.yolo_confidence_threshold,
+                )
+            self._load_error = None
+            return self._detector
+        except Exception as exc:
+            self._load_error = str(exc)
+            logger.warning(
+                "Failed to load object detector (%s): %s",
+                self._settings.object_detector_backend,
+                exc,
+            )
+            raise RuntimeError("Object detection model is currently unavailable.") from exc
+
+    def detect_objects(
+        self,
+        frame: np.ndarray,
+        labels: Optional[List[str]] = None,
+    ) -> List[ObjectDetection]:
+        """Detect objects in a BGR frame without crashing on errors."""
+        if frame is None or not isinstance(frame, np.ndarray) or frame.size == 0:
+            return []
+        try:
+            detector = self._get_detector()
+            return detector.detect(frame, labels=labels)
+        except Exception as exc:
+            logger.warning("Object detection skipped on frame: %s", exc)
+            return []
+
+
+@lru_cache(maxsize=1)
+def get_object_detection_service() -> ObjectDetectionService:
+    return ObjectDetectionService()

@@ -1,0 +1,16 @@
+{
+  "dataset": "pavansanagapati/images-dataset",
+  "dataset_path": "C:\\Users\\shara\\.cache\\kagglehub\\datasets\\pavansanagapati\\images-dataset\\versions\\1",
+  "human_images_evaluated": 202,
+  "human_images_with_face_detected": 193,
+  "faces_passing_quality_gate": 4,
+  "embeddings_extracted": 193,
+  "non_human_images_evaluated": 210,
+  "non_human_false_positives": 28,
+  "mean_self_similarity_flipped": 0.7665,
+  "mean_cross_person_similarity": 0.0948,
+  "max_cross_person_similarity": 1.0,
+  "configured_match_threshold": 0.45,
+  "configured_review_threshold": 0.34,
+  "elapsed_seconds": 19.12
+}

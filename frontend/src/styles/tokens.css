@@ -1,0 +1,84 @@
+:root {
+  /* Light & Colorful Daylight Color Palette (No Dark Surfaces) */
+  --color-bg-canvas: #f4f7fb;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: #f8fafc;
+  --color-bg-sidebar: #ffffff;
+  --color-bg-sidebar-hover: #f1f5ff;
+  --color-bg-sidebar-active: #eff6ff;
+
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-tint: #eff6ff;
+
+  --color-indigo: #4f46e5;
+  --color-indigo-tint: #eef2ff;
+  --color-violet: #7c3aed;
+  --color-violet-tint: #f5f3ff;
+  --color-sky: #0284c7;
+  --color-sky-tint: #e0f2fe;
+  --color-teal: #0d9488;
+  --color-teal-tint: #f0fdfa;
+
+  --color-text-primary: #1e293b;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
+  --color-text-on-dark: #1e293b;
+  --color-text-on-dark-muted: #64748b;
+  --color-text-on-primary: #ffffff;
+
+  --color-success: #059669;
+  --color-success-tint: #ecfdf5;
+  --color-success-border: #a7f3d0;
+
+  --color-warning: #d97706;
+  --color-warning-tint: #fffbeb;
+  --color-warning-border: #fde68a;
+
+  --color-danger: #e11d48;
+  --color-danger-tint: #fff1f2;
+  --color-danger-border: #fecdd3;
+
+  --color-info: #0284c7;
+  --color-info-tint: #f0f9ff;
+  --color-info-border: #bae6fd;
+
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+
+  /* Radii & Shadows */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  --shadow-sm: 0 2px 6px rgba(37, 99, 235, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 10px 25px rgba(37, 99, 235, 0.08), 0 4px 10px rgba(15, 23, 42, 0.04);
+
+  /* Layout */
+  --sidebar-width: 264px;
+  --header-height: 68px;
+  --transition-fast: 150ms ease;
+}
