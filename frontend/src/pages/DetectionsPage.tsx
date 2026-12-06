@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { Download, FileSpreadsheet, RefreshCw } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { AlertBanner } from "../components/ui/AlertBanner";
 import { Badge, statusBadgeTone } from "../components/ui/Badge";
@@ -115,6 +115,31 @@ export const DetectionsPage: React.FC = () => {
               >
                 <Download size={15} />
                 Export CSV
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setError(null);
+                  void campusService
+                    .downloadDetectionsSheets({
+                      departmentId: deptFilter || undefined,
+                      cameraId: cameraFilter || undefined,
+                      status: statusFilter || undefined,
+                      role: roleFilter || undefined,
+                      dateFrom: dateFrom || undefined,
+                      dateTo: dateTo || undefined,
+                      search: search || undefined,
+                    })
+                    .catch((err) => {
+                      setError(
+                        err instanceof Error ? err.message : "Failed to export Sheets."
+                      );
+                    });
+                }}
+              >
+                <FileSpreadsheet size={15} />
+                Export Sheets
               </Button>
               <Button variant="secondary" onClick={() => void loadDetections()} disabled={loading}>
                 <RefreshCw size={15} />

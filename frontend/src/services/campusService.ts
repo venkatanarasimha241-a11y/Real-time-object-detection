@@ -19,7 +19,7 @@ import type {
   RecentEventItem,
   SystemSettingsPublic,
 } from "../types/api";
-import { apiRequest } from "./httpClient";
+import { apiRequest, getStoredToken } from "./httpClient";
 
 export interface AnalyticsFilterParams {
   departmentId?: string;
@@ -168,6 +168,33 @@ export const campusService = {
       offset: params?.offset,
     });
     return apiRequest<DetectionListResponse>(`/api/detections${qs}`);
+  },
+
+  async downloadDetectionsSheets(params?: {
+    departmentId?: string;
+    cameraId?: string;
+    status?: string;
+    role?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    search?: string;
+  }): Promise<void> {
+    const qs = buildFilterQuery(params, { role: params?.role });
+    const baseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "";
+    const token = getStoredToken();
+    const response = await fetch(`${baseUrl}/api/detections/export/sheets${qs}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (!response.ok) {
+      throw new Error(`Export Sheets failed (${response.status})`);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "campus-detections.xlsx";
+    link.click();
+    URL.revokeObjectURL(url);
   },
 
   async getAlerts(params?: {

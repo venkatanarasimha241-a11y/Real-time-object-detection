@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Building2,
   Camera,
+  FileDown,
+  FileText,
   GraduationCap,
   RefreshCw,
   ScanFace,
@@ -37,6 +39,7 @@ import type {
   RecentEventItem,
 } from "../types/api";
 import { formatConfidence, formatStatusLabel, formatTimestamp } from "../utils/formatters";
+import { exportDashboardToDoc, exportDashboardToPdf } from "../utils/dashboardExport";
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -54,7 +57,10 @@ export const DashboardPage: React.FC = () => {
   const [dateTo, setDateTo] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dashboardExportRef = useRef<HTMLDivElement | null>(null);
+  const chartsExportRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     void Promise.all([campusService.getDepartments(), campusService.getCameras()])
@@ -119,6 +125,38 @@ export const DashboardPage: React.FC = () => {
       ? "Security Operations Overview"
       : "Campus Monitoring Dashboard";
 
+  const handleExportPdf = async () => {
+    if (!dashboardExportRef.current) return;
+    setExporting(true);
+    setError(null);
+    try {
+      await exportDashboardToPdf(dashboardExportRef.current);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to export PDF.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportDoc = async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      await exportDashboardToDoc({
+        title,
+        summary,
+        stats,
+        events,
+        alerts,
+        chartsContainer: chartsExportRef.current,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to export Word Doc.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <AppShell
       title={title}
@@ -143,6 +181,22 @@ export const DashboardPage: React.FC = () => {
           )}
           <Button variant="secondary" onClick={() => navigate("/alerts")}>
             Review Alerts ({summary?.pending_alerts_count ?? 0})
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={exporting || loading}
+            onClick={() => void handleExportDoc()}
+          >
+            <FileText size={16} />
+            Export to Doc
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={exporting || loading}
+            onClick={() => void handleExportPdf()}
+          >
+            <FileDown size={16} />
+            Export PDF
           </Button>
         </Row>
         <Button variant="ghost" size="sm" onClick={() => void loadDashboard()} disabled={loading}>
@@ -219,7 +273,8 @@ export const DashboardPage: React.FC = () => {
         </Stack>
       </Card>
 
-      <Grid columns={4}>
+      <div ref={dashboardExportRef} className="stack gap-6">
+        <Grid columns={4}>
         <StatCard
           label="Students Enrolled"
           value={summary?.students_count ?? 0}
@@ -272,7 +327,7 @@ export const DashboardPage: React.FC = () => {
       </Grid>
 
       {stats && (
-        <Stack gap={4}>
+        <div ref={chartsExportRef} className="stack gap-4">
           <Grid columns={2}>
             <DepartmentBarChart data={stats.by_department} />
             <HourlyTrendChart data={stats.hourly_trend} />
@@ -282,7 +337,7 @@ export const DashboardPage: React.FC = () => {
             <CameraActivityChart data={stats.by_camera} />
             <RoleDistributionChart byRole={stats.by_role} />
           </Grid>
-        </Stack>
+        </div>
       )}
 
       <Grid columns="main-aside">
@@ -411,6 +466,7 @@ export const DashboardPage: React.FC = () => {
           </Stack>
         </Card>
       </Grid>
+      </div>
     </AppShell>
   );
 };

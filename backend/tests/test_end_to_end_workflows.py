@@ -344,3 +344,9 @@ def test_duplicate_person_registration_blocked_and_advanced_filters(
     )
     assert det_res.status_code == 200
     assert det_res.json()["total"] == 0
+
+    # Export Sheets (.xlsx) returns valid Excel workbook
+    xlsx_res = client.get("/api/detections/export/sheets", headers=admin_headers)
+    assert xlsx_res.status_code == 200
+    assert "spreadsheetml.sheet" in xlsx_res.headers["content-type"]
+    assert xlsx_res.content[:2] == b"PK"
