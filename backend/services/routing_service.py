@@ -130,18 +130,42 @@ class RoutingService:
                 if match_status == MatchStatus.REVIEW_REQUIRED
                 else "New unrecognized person detected"
             )
+            # Targeted strictly to Security Officers (and Super Admin), NOT unrelated departments
             self._notification_service.notify(
                 message=f"{msg_prefix} at {camera_name}.",
                 department_id=dept_id,
+                target_role="SECURITY_OFFICER",
+                category="SECURITY",
+                severity="WARNING",
                 alert_id=alert_record["id"],
                 detection_id=detection["id"],
             )
         else:
-            self._notification_service.notify(
-                message=f"{person_name} ({person_role}) recognized at {camera_name}.",
+            # Targeted strictly to the detected person's user account (if any) and their Department Admin
+            target_uids = self._notification_service.resolve_user_ids_for_person(
+                person_meta=person_meta,
                 department_id=dept_id,
-                detection_id=detection["id"],
             )
+            if target_uids:
+                for uid in target_uids:
+                    self._notification_service.notify(
+                        message=f"{person_name} ({person_role}) verified at {camera_name}.",
+                        department_id=dept_id,
+                        target_user_id=uid,
+                        target_person_id=person_id,
+                        category="IDENTITY",
+                        severity="INFO",
+                        detection_id=detection["id"],
+                    )
+            else:
+                self._notification_service.notify(
+                    message=f"{person_name} ({person_role}) verified at {camera_name}.",
+                    department_id=dept_id,
+                    target_person_id=person_id,
+                    category="IDENTITY",
+                    severity="INFO",
+                    detection_id=detection["id"],
+                )
 
         return {
             "detection": detection,
@@ -149,6 +173,78 @@ class RoutingService:
             "department": department,
             "label": label,
         }
+
+    def route_danger_zone_alert(
+        self,
+        camera: Dict[str, Any],
+        hazard_type: str,
+        severity: str,
+        confidence: float,
+        person_meta: Optional[Dict[str, Any]] = None,
+        snapshot_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Create a Danger Zone alert and notify ONLY the affected person/dept & security."""
+        timestamp = utc_now_iso()
+        camera_id = str(camera["id"])
+        camera_name = str(camera.get("name", "Campus Camera"))
+        dept_id = (
+            person_meta.get("department_id")
+            if person_meta and person_meta.get("department_id")
+            else camera.get("department_id")
+        )
+        person_id = str(person_meta["id"]) if person_meta else None
+        person_name = str(person_meta["name"]) if person_meta else "Unrecognized Person"
+
+        alert_record = self._alert_repo.create(
+            {
+                "camera_id": camera_id,
+                "camera_name": camera_name,
+                "detection_id": None,
+                "department_id": dept_id,
+                "timestamp": timestamp,
+                "type": AlertType.DANGER_ZONE.value,
+                "label": f"Danger Zone ({hazard_type}) near {person_name}",
+                "hazard_type": hazard_type,
+                "affected_person_id": person_id,
+                "affected_person_name": person_name,
+                "confidence": round(float(confidence), 4),
+                "snapshot_url": snapshot_url,
+                "status": AlertStatus.PENDING.value,
+                "reviewed_by": None,
+                "reviewed_at": None,
+                "notes": f"Severity: {severity}. Immediate safety check recommended.",
+            }
+        )
+
+        # Notify specific user(s) associated with the person & their department admin
+        target_uids = self._notification_service.resolve_user_ids_for_person(
+            person_meta=person_meta,
+            department_id=dept_id,
+        )
+        msg = f"DANGER ZONE ALERT ({hazard_type}): {person_name} detected near hazard at {camera_name}!"
+        for uid in target_uids:
+            self._notification_service.notify(
+                message=msg,
+                department_id=dept_id,
+                target_user_id=uid,
+                target_person_id=person_id,
+                category="DANGER_ZONE",
+                severity=severity,
+                alert_id=alert_record["id"],
+            )
+
+        # Also notify Security Officers on duty
+        self._notification_service.notify(
+            message=msg,
+            department_id=dept_id,
+            target_role="SECURITY_OFFICER",
+            target_person_id=person_id,
+            category="DANGER_ZONE",
+            severity=severity,
+            alert_id=alert_record["id"],
+        )
+
+        return alert_record
 
 
 @lru_cache(maxsize=1)

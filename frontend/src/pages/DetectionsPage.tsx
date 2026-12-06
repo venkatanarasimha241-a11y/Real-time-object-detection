@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { AlertBanner } from "../components/ui/AlertBanner";
 import { Badge, statusBadgeTone } from "../components/ui/Badge";
@@ -11,7 +11,12 @@ import { Grid, Row, Stack } from "../components/ui/Layout";
 import { Typography } from "../components/ui/Typography";
 import { campusService } from "../services/campusService";
 import type { CameraPublic, DepartmentPublic, DetectionPublic } from "../types/api";
-import { formatConfidence, formatStatusLabel, formatTimestamp } from "../utils/formatters";
+import {
+  exportRowsToCsv,
+  formatConfidence,
+  formatStatusLabel,
+  formatTimestamp,
+} from "../utils/formatters";
 
 export const DetectionsPage: React.FC = () => {
   const [detections, setDetections] = useState<DetectionPublic[]>([]);
@@ -88,6 +93,28 @@ export const DetectionsPage: React.FC = () => {
             <Row gap={2}>
               <Button variant="ghost" size="sm" onClick={resetFilters}>
                 Reset
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  exportRowsToCsv(
+                    "campus-detections.csv",
+                    ["Timestamp", "Identity", "Role", "Department", "Camera", "Confidence", "Status"],
+                    detections.map((d) => [
+                      d.timestamp,
+                      d.person_name,
+                      d.person_role ?? "Not Verified",
+                      d.department_code ?? "Campus-Wide",
+                      d.camera_name,
+                      formatConfidence(d.confidence),
+                      formatStatusLabel(d.status),
+                    ])
+                  )
+                }
+              >
+                <Download size={15} />
+                Export CSV
               </Button>
               <Button variant="secondary" onClick={() => void loadDetections()} disabled={loading}>
                 <RefreshCw size={15} />

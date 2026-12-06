@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import { WebcamCaptureStrip } from "../components/camera/WebcamCaptureStrip";
 import { AppShell } from "../components/layout/AppShell";
@@ -10,6 +10,7 @@ import { Checkbox, FilePickerField, Input, Select } from "../components/ui/FormC
 import { FormBlock, Grid, Row, Stack } from "../components/ui/Layout";
 import { Typography } from "../components/ui/Typography";
 import { campusService } from "../services/campusService";
+import { getStoredToken } from "../services/httpClient";
 import type { DepartmentPublic, PersonRole, PersonStatus } from "../types/api";
 
 function fileToDataUrl(file: File): Promise<string> {
@@ -23,6 +24,7 @@ function fileToDataUrl(file: File): Promise<string> {
 
 export const RegisterPersonPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [departments, setDepartments] = useState<DepartmentPublic[]>([]);
   const [collegeId, setCollegeId] = useState("");
   const [name, setName] = useState("");
@@ -48,6 +50,27 @@ export const RegisterPersonPage: React.FC = () => {
         setError(err instanceof Error ? err.message : "Failed to load departments.");
       });
   }, []);
+
+  useEffect(() => {
+    const state = location.state as { snapshotUrl?: string } | null;
+    const snapUrl = state?.snapshotUrl;
+    if (!snapUrl || snapUrl.startsWith("gs://")) return;
+    const token = getStoredToken();
+    void fetch(snapUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result);
+          setFaceImages((prev) => (prev.includes(dataUrl) ? prev : [dataUrl, ...prev]));
+        };
+        reader.readAsDataURL(blob);
+      })
+      .catch(() => undefined);
+  }, [location.state]);
 
   const handleFiles = async (files: FileList) => {
     setError(null);

@@ -5,17 +5,20 @@ import { AlertBanner } from "../components/ui/AlertBanner";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { DataTable } from "../components/ui/DataTable";
 import { Checkbox, Input } from "../components/ui/FormControls";
 import { FormBlock, Grid, Row, Stack } from "../components/ui/Layout";
 import { Typography } from "../components/ui/Typography";
 import { useAuth } from "../hooks/useAuth";
 import { campusService } from "../services/campusService";
-import type { HealthResponse, SystemSettingsPublic } from "../types/api";
+import type { AuditLogEntry, HealthResponse, SystemSettingsPublic } from "../types/api";
+import { formatTimestamp } from "../utils/formatters";
 
 export const SettingsPage: React.FC = () => {
   const { user } = useAuth();
   const [settings, setSettings] = useState<SystemSettingsPublic | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [matchThr, setMatchThr] = useState("0.45");
   const [reviewThr, setReviewThr] = useState("0.34");
   const [frameSkip, setFrameSkip] = useState("2");
@@ -40,7 +43,14 @@ export const SettingsPage: React.FC = () => {
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Failed to load settings.");
       });
-  }, []);
+
+    if (user?.role === "SUPER_ADMIN") {
+      void campusService
+        .getAuditLogs(25)
+        .then(setAuditLogs)
+        .catch(() => undefined);
+    }
+  }, [user?.role]);
 
   const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -204,6 +214,64 @@ export const SettingsPage: React.FC = () => {
           </Card>
         </Stack>
       </Grid>
+
+      {isSuperAdmin && (
+        <Card padding="md">
+          <Stack gap={3}>
+            <Typography variant="h3" tone="primary">
+              Recent Security & Biometric Audit Logs
+            </Typography>
+            <DataTable
+              rows={auditLogs}
+              rowKey={(row) => `${row.timestamp}-${row.action}-${row.resource_id}`}
+              emptyMessage="No audit events recorded yet."
+              columns={[
+                {
+                  key: "ts",
+                  header: "Timestamp",
+                  render: (row) => (
+                    <Typography variant="mono" tone="muted">
+                      {formatTimestamp(row.timestamp)}
+                    </Typography>
+                  ),
+                },
+                {
+                  key: "actor",
+                  header: "Actor",
+                  render: (row) => (
+                    <Typography variant="mono" tone="primary">
+                      {row.actor}
+                    </Typography>
+                  ),
+                },
+                {
+                  key: "action",
+                  header: "Action",
+                  render: (row) => <Badge tone="info">{row.action}</Badge>,
+                },
+                {
+                  key: "resource",
+                  header: "Resource",
+                  render: (row) => (
+                    <Typography variant="mono" tone="secondary">
+                      {row.resource_id}
+                    </Typography>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: (row) => (
+                    <Badge tone={row.status === "SUCCESS" ? "success" : "danger"}>
+                      {row.status}
+                    </Badge>
+                  ),
+                },
+              ]}
+            />
+          </Stack>
+        </Card>
+      )}
     </AppShell>
   );
 };

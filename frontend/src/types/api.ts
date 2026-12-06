@@ -128,6 +128,16 @@ export interface ObjectDetectionResult {
   bbox: BoundingBox;
 }
 
+export interface DangerZoneResult {
+  hazard_type: string;
+  severity: string;
+  confidence: number;
+  bbox: BoundingBox;
+  person_nearby: boolean;
+  affected_person_name?: string | null;
+  alert_id?: string | null;
+}
+
 export interface ProcessFrameResponse {
   camera_id: string;
   camera_name: string;
@@ -139,6 +149,8 @@ export interface ProcessFrameResponse {
   results: FaceMatchResult[];
   objects_detected: number;
   objects: ObjectDetectionResult[];
+  danger_zones_detected: number;
+  danger_zones: DangerZoneResult[];
   processing_ms: number;
 }
 
@@ -171,8 +183,11 @@ export interface AlertPublic {
   camera_name: string;
   detection_id?: string | null;
   timestamp: string;
-  type: "UNRECOGNIZED_PERSON" | "REVIEW_REQUIRED";
+  type: "UNRECOGNIZED_PERSON" | "REVIEW_REQUIRED" | "DANGER_ZONE";
   label: string;
+  hazard_type?: string | null;
+  affected_person_id?: string | null;
+  affected_person_name?: string | null;
   confidence: number;
   snapshot_url?: string | null;
   status: AlertStatus;
@@ -191,11 +206,29 @@ export interface AlertListResponse {
 export interface NotificationPublic {
   id: string;
   department_id?: string | null;
+  target_user_id?: string | null;
+  target_person_id?: string | null;
+  target_role?: string | null;
+  category: string;
+  severity: string;
   alert_id?: string | null;
   detection_id?: string | null;
   message: string;
   status: "UNREAD" | "READ";
   created_at: string;
+}
+
+export interface PushConfigResponse {
+  vapid_public_key: string;
+  web_push_enabled: boolean;
+}
+
+export interface AuditLogEntry {
+  timestamp: string;
+  actor: string;
+  action: string;
+  resource_id: string;
+  status: string;
 }
 
 export interface DashboardSummary {

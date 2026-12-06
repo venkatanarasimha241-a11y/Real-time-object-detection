@@ -69,6 +69,15 @@ class Settings:
     firestore_emulator_host: str = field(
         default_factory=lambda: os.getenv("FIRESTORE_EMULATOR_HOST", "")
     )
+    firebase_vapid_public_key: str = field(
+        default_factory=lambda: os.getenv("FIREBASE_VAPID_PUBLIC_KEY", "")
+    )
+    firebase_vapid_private_key: str = field(
+        default_factory=lambda: os.getenv("FIREBASE_VAPID_PRIVATE_KEY", "")
+    )
+    danger_proximity_threshold: float = field(
+        default_factory=lambda: float(os.getenv("DANGER_PROXIMITY_THRESHOLD", "0.22"))
+    )
 
     ai_detector_model_path: str = field(
         default_factory=lambda: os.getenv(

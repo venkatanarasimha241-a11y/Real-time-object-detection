@@ -53,7 +53,9 @@ async def process_frame(
             frame_index=payload.frame_index,
             force_recognize=payload.force_recognize,
             detect_objects=payload.detect_objects,
+            object_backend=payload.object_backend,
             object_labels=payload.object_labels,
+            detect_danger_zones=payload.detect_danger_zones,
         )
     except ValueError as exc:
         raise HTTPException(

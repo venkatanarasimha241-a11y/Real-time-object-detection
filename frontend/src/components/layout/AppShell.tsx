@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { campusService } from "../../services/campusService";
+import { getStoredToken } from "../../services/httpClient";
 import type { NotificationPublic, UserRole } from "../../types/api";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Row, Stack } from "../ui/Layout";
@@ -87,6 +89,17 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
 export const AppShell: React.FC<{
   title: string;
   subtitle?: string;
@@ -97,12 +110,63 @@ export const AppShell: React.FC<{
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationPublic[]>([]);
+  const [liveToast, setLiveToast] = useState<NotificationPublic | null>(null);
+  const [pushEnabled, setPushEnabled] = useState<boolean>(
+    typeof Notification !== "undefined" && Notification.permission === "granted"
+  );
+
+  const showBrowserNotification = (notif: NotificationPublic) => {
+    setLiveToast(notif);
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try {
+        new Notification(
+          notif.category === "DANGER_ZONE"
+            ? "CampusVision Danger Zone Alert"
+            : "CampusVision Targeted Notification",
+          {
+            body: notif.message,
+            tag: notif.id,
+          }
+        );
+      } catch {
+        // Ignore browser notification errors in restricted contexts
+      }
+    }
+  };
+
+  const enableWebPush = async () => {
+    if (typeof Notification === "undefined") return;
+    const permission = await Notification.requestPermission();
+    setPushEnabled(permission === "granted");
+    if (permission !== "granted") return;
+
+    try {
+      const cfg = await campusService.getPushConfig();
+      if ("serviceWorker" in navigator && cfg.web_push_enabled) {
+        const reg = await navigator.serviceWorker.register("/sw.js");
+        const existing = await reg.pushManager.getSubscription();
+        const sub =
+          existing ??
+          (await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(cfg.vapid_public_key) as BufferSource,
+          }));
+        const raw = sub.toJSON();
+        await campusService.subscribeWebPush({
+          endpoint: sub.endpoint,
+          keys: (raw.keys as Record<string, string>) ?? {},
+        });
+      }
+    } catch {
+      // Direct browser Notification API still works even if pushManager is unavailable
+    }
+  };
 
   useEffect(() => {
     let active = true;
     const loadNotifications = async () => {
       try {
-        const list = await campusService.getNotifications(8);
+        const list = await campusService.getNotifications(12);
         if (!active) return;
         setNotifications(list);
         setUnreadCount(list.filter((n) => n.status === "UNREAD").length);
@@ -111,12 +175,32 @@ export const AppShell: React.FC<{
       }
     };
     void loadNotifications();
-    const timer = window.setInterval(() => {
-      void loadNotifications();
-    }, 15000);
+
+    const token = getStoredToken();
+    let es: EventSource | null = null;
+    if (token && typeof EventSource !== "undefined") {
+      es = new EventSource(`/api/notifications/stream?token=${encodeURIComponent(token)}`);
+      es.onmessage = (event) => {
+        try {
+          const parsed = JSON.parse(event.data) as {
+            type?: string;
+            notification?: NotificationPublic;
+          };
+          if (parsed.type === "notification" && parsed.notification && active) {
+            const incoming = parsed.notification;
+            setNotifications((prev) => [incoming, ...prev].slice(0, 15));
+            setUnreadCount((c) => c + 1);
+            showBrowserNotification(incoming);
+          }
+        } catch {
+          // Ignore malformed SSE event
+        }
+      };
+    }
+
     return () => {
       active = false;
-      window.clearInterval(timer);
+      if (es) es.close();
     };
   }, []);
 
@@ -210,6 +294,11 @@ export const AppShell: React.FC<{
           </Row>
 
           <Row gap={3}>
+            {!pushEnabled && (
+              <Button variant="ghost" size="sm" onClick={() => void enableWebPush()}>
+                Enable Web Push
+              </Button>
+            )}
             <Button variant="secondary" size="sm" onClick={() => navigate("/alerts")}>
               <Bell size={15} />
               {unreadCount > 0 ? `${unreadCount} New Alerts` : `${notifications.length} Alerts`}
@@ -217,7 +306,16 @@ export const AppShell: React.FC<{
           </Row>
         </header>
 
-        <main className="app-content">{children}</main>
+        <main className="app-content">
+          {liveToast && (
+            <AlertBanner
+              tone={liveToast.category === "DANGER_ZONE" ? "danger" : "info"}
+              message={liveToast.message}
+              onDismiss={() => setLiveToast(null)}
+            />
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

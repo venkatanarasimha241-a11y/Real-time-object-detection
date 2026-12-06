@@ -30,7 +30,32 @@ export function formatStatusLabel(status: string): string {
       return "Reviewed";
     case "RESOLVED":
       return "Resolved";
+    case "DANGER_ZONE":
+      return "Danger Zone";
     default:
       return status;
   }
+}
+
+export function exportRowsToCsv(
+  filename: string,
+  headers: string[],
+  rows: (string | number | null | undefined)[][]
+): void {
+  const escapeCell = (val: string | number | null | undefined): string => {
+    const raw = val === null || val === undefined ? "" : String(val);
+    const escaped = raw.replace(/"/g, '""');
+    return `"${escaped}"`;
+  };
+  const csvLines = [
+    headers.map(escapeCell).join(","),
+    ...rows.map((r) => r.map(escapeCell).join(",")),
+  ];
+  const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }

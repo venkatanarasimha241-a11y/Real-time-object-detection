@@ -67,7 +67,9 @@ class ProcessFrameRequest(BaseModel):
     frame_index: int = Field(default=0, ge=0)
     force_recognize: bool = Field(default=False)
     detect_objects: bool = Field(default=True)
+    object_backend: Optional[str] = Field(default=None, pattern="^(yolo|owlvit)$")
     object_labels: Optional[List[str]] = Field(default=None, max_length=30)
+    detect_danger_zones: bool = Field(default=True)
 
 
 class BoundingBox(BaseModel):
@@ -81,6 +83,16 @@ class ObjectDetectionResult(BaseModel):
     label: str
     confidence: float
     bbox: BoundingBox
+
+
+class DangerZoneResult(BaseModel):
+    hazard_type: str
+    severity: str
+    confidence: float
+    bbox: BoundingBox
+    person_nearby: bool = False
+    affected_person_name: Optional[str] = None
+    alert_id: Optional[str] = None
 
 
 class FaceMatchResult(BaseModel):
@@ -112,6 +124,8 @@ class ProcessFrameResponse(BaseModel):
     results: List[FaceMatchResult] = Field(default_factory=list)
     objects_detected: int = 0
     objects: List[ObjectDetectionResult] = Field(default_factory=list)
+    danger_zones_detected: int = 0
+    danger_zones: List[DangerZoneResult] = Field(default_factory=list)
     processing_ms: float
 
 
@@ -146,6 +160,9 @@ class AlertPublic(BaseModel):
     timestamp: str
     type: AlertType
     label: str
+    hazard_type: Optional[str] = None
+    affected_person_id: Optional[str] = None
+    affected_person_name: Optional[str] = None
     confidence: float
     snapshot_url: Optional[str] = None
     status: AlertStatus
@@ -173,11 +190,27 @@ class AlertResolveRequest(BaseModel):
 class NotificationPublic(BaseModel):
     id: str
     department_id: Optional[str] = None
+    target_user_id: Optional[str] = None
+    target_person_id: Optional[str] = None
+    target_role: Optional[str] = None
+    category: str = "IDENTITY"
+    severity: str = "INFO"
     alert_id: Optional[str] = None
     detection_id: Optional[str] = None
     message: str
     status: NotificationStatus
     created_at: str
+
+
+class PushSubscriptionRequest(BaseModel):
+    endpoint: str = Field(..., min_length=8, max_length=1024)
+    keys: Optional[Dict[str, str]] = None
+    fcm_token: Optional[str] = Field(default=None, max_length=512)
+
+
+class PushConfigResponse(BaseModel):
+    vapid_public_key: str
+    web_push_enabled: bool
 
 
 class DashboardSummary(BaseModel):

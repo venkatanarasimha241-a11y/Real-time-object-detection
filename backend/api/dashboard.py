@@ -414,3 +414,26 @@ async def update_system_settings(
         metadata=patch,
     )
     return await get_system_settings(current_user)
+
+
+@router.get("/api/audit-logs")
+async def list_audit_logs(
+    limit: int = Query(default=50, ge=1, le=200),
+    current_user: Dict = Depends(require_roles(UserRole.SUPER_ADMIN)),
+) -> List[Dict]:
+    """Return recent structured JSON audit log entries (Super Admin only)."""
+    _ = current_user
+    import json
+    from backend.config import ROOT_DIR
+
+    log_path = ROOT_DIR / "logs" / "audit.log"
+    if not log_path.is_file():
+        return []
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    entries: List[Dict] = []
+    for line in reversed(lines[-limit:]):
+        try:
+            entries.append(json.loads(line))
+        except Exception:
+            continue
+    return entries

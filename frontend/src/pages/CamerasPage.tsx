@@ -14,6 +14,7 @@ import { campusService } from "../services/campusService";
 import type {
   CameraPublic,
   CameraType,
+  DangerZoneResult,
   DepartmentPublic,
   FaceMatchResult,
   ObjectDetectionResult,
@@ -31,7 +32,10 @@ export const CamerasPage: React.FC = () => {
   const [lastResponse, setLastResponse] = useState<ProcessFrameResponse | null>(null);
   const [results, setResults] = useState<FaceMatchResult[]>([]);
   const [objects, setObjects] = useState<ObjectDetectionResult[]>([]);
+  const [dangerZones, setDangerZones] = useState<DangerZoneResult[]>([]);
   const [detectObjects, setDetectObjects] = useState(true);
+  const [objectBackend, setObjectBackend] = useState<"yolo" | "owlvit">("yolo");
+  const [detectDangerZones, setDetectDangerZones] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [frameSize, setFrameSize] = useState<{ width: number; height: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +83,7 @@ export const CamerasPage: React.FC = () => {
     });
     setResults([]);
     setObjects([]);
+    setDangerZones([]);
   }, []);
 
   useEffect(() => {
@@ -133,6 +138,8 @@ export const CamerasPage: React.FC = () => {
           frameIndex: idx,
           forceRecognize,
           detectObjects,
+          objectBackend,
+          detectDangerZones,
         });
 
         setLastResponse(res);
@@ -140,9 +147,10 @@ export const CamerasPage: React.FC = () => {
         if (res.processed) {
           setResults(res.results);
           setObjects(res.objects ?? []);
+          setDangerZones(res.danger_zones ?? []);
           if (forceRecognize) {
             setStatusMessage(
-              `Analyzed frame: ${res.faces_detected} face(s), ${res.objects_detected ?? 0} object(s) detected (${res.processing_ms}ms).`
+              `Analyzed frame: ${res.faces_detected} face(s), ${res.objects_detected ?? 0} object(s), ${res.danger_zones_detected ?? 0} hazard(s) (${res.processing_ms}ms).`
             );
           }
         }
@@ -159,7 +167,7 @@ export const CamerasPage: React.FC = () => {
         }
       }
     },
-    [selectedCameraId, detectObjects]
+    [selectedCameraId, detectObjects, objectBackend, detectDangerZones]
   );
 
   useEffect(() => {
@@ -280,15 +288,35 @@ export const CamerasPage: React.FC = () => {
               stream={stream}
               results={results}
               objects={objects}
+              dangerZones={dangerZones}
               frameSize={frameSize}
               videoRef={videoRef}
             />
 
-            <Checkbox
-              label="Detect Everyday Objects (Pen, Pencil, Book, Notebook, Cloth, Laptop, Backpack, Bottle...)"
-              checked={detectObjects}
-              onChange={setDetectObjects}
-            />
+            <Grid columns={2}>
+              <Select
+                label="Object Detection Model"
+                name="objectBackend"
+                value={objectBackend}
+                onChange={(v) => setObjectBackend(v as "yolo" | "owlvit")}
+                options={[
+                  { value: "yolo", label: "Fast YOLOv4-tiny (80 COCO items, ~100ms)" },
+                  { value: "owlvit", label: "Detailed OwlViT (Pen, Pencil, Cloth, Book...)" },
+                ]}
+              />
+              <Stack gap={2}>
+                <Checkbox
+                  label="Enable Object Detection"
+                  checked={detectObjects}
+                  onChange={setDetectObjects}
+                />
+                <Checkbox
+                  label="Detect Danger Zones (Fire, Manhole Pit, River, Canal, Cyclone)"
+                  checked={detectDangerZones}
+                  onChange={setDetectDangerZones}
+                />
+              </Stack>
+            </Grid>
 
             <Row between>
               <Row gap={2}>
@@ -297,7 +325,7 @@ export const CamerasPage: React.FC = () => {
                 </Badge>
                 {lastResponse && (
                   <Badge tone="info">
-                    Faces: {lastResponse.faces_detected} | Objects: {lastResponse.objects_detected ?? 0} | Latency: {lastResponse.processing_ms}ms
+                    Faces: {lastResponse.faces_detected} | Objects: {lastResponse.objects_detected ?? 0} | Hazards: {lastResponse.danger_zones_detected ?? 0} | {lastResponse.processing_ms}ms
                   </Badge>
                 )}
               </Row>
@@ -347,6 +375,43 @@ export const CamerasPage: React.FC = () => {
                         {face.quality_reason && (
                           <Typography variant="caption" tone="warning">
                             {face.quality_reason}
+                          </Typography>
+                        )}
+                      </Stack>
+                    </Card>
+                  ))}
+                </Stack>
+              )}
+            </Stack>
+          </Card>
+
+          <Card padding="md">
+            <Stack gap={3}>
+              <Typography variant="h3" tone="primary">
+                Danger Zone Proximity ({dangerZones.length})
+              </Typography>
+              {dangerZones.length === 0 ? (
+                <Card subtle padding="sm">
+                  <Typography variant="body" tone="muted">
+                    No environmental hazards (Fire, Manhole Pit, River, Canal, Cyclone) detected in frame.
+                  </Typography>
+                </Card>
+              ) : (
+                <Stack gap={2}>
+                  {dangerZones.map((hz, idx) => (
+                    <Card key={`${hz.hazard_type}-${idx}`} subtle padding="sm">
+                      <Stack gap={1}>
+                        <Row between>
+                          <Badge tone={hz.person_nearby ? "danger" : "warning"}>
+                            {hz.hazard_type} ({hz.severity})
+                          </Badge>
+                          <Typography variant="mono" tone="muted">
+                            {formatConfidence(hz.confidence)}
+                          </Typography>
+                        </Row>
+                        {hz.person_nearby && (
+                          <Typography variant="caption" tone="danger">
+                            ALERT SENT: {hz.affected_person_name ?? "Person"} beside danger zone!
                           </Typography>
                         )}
                       </Stack>

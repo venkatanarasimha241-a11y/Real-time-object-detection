@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 
 from backend.dependencies import (
     assert_department_access,
@@ -20,9 +23,13 @@ from backend.schemas.common import (
     AlertResolveRequest,
     AlertReviewRequest,
     NotificationPublic,
+    PushConfigResponse,
+    PushSubscriptionRequest,
 )
 from backend.services.notification_service import get_notification_service
 from backend.utils.logger import emit_audit_event
+from backend.utils.security import decode_access_token
+from backend.repositories.system_repositories import UserRepository
 
 router = APIRouter(tags=["Alerts & Notifications"])
 
@@ -167,14 +174,65 @@ async def list_notifications(
     limit: int = Query(default=25, ge=1, le=100),
     current_user: Dict = Depends(get_current_user),
 ) -> List[NotificationPublic]:
-    """List recent in-dashboard notifications scoped by user role."""
-    dept_id = (
-        current_user.get("department_id")
-        if current_user.get("role") == UserRole.DEPARTMENT_ADMIN.value
-        else None
+    """List recent targeted notifications visible ONLY to this authenticated user."""
+    items = get_notification_service().list_notifications_for_user(
+        user=current_user, limit=limit
     )
-    items = get_notification_service().list_notifications(department_id=dept_id, limit=limit)
     return [NotificationPublic(**item) for item in items]
+
+
+@router.get("/api/notifications/push-config", response_model=PushConfigResponse)
+async def get_push_config(
+    current_user: Dict = Depends(get_current_user),
+) -> PushConfigResponse:
+    """Return public VAPID key pair for browser Web Push registration (never exposes private key)."""
+    _ = current_user
+    return PushConfigResponse(**get_notification_service().get_vapid_public_config())
+
+
+@router.post("/api/notifications/subscribe", status_code=status.HTTP_201_CREATED)
+async def subscribe_web_push(
+    payload: PushSubscriptionRequest,
+    current_user: Dict = Depends(get_current_user),
+) -> Dict[str, str]:
+    """Register browser Web Push / FCM subscription for targeted user notifications."""
+    get_notification_service().save_push_subscription(
+        user_id=str(current_user["id"]),
+        endpoint=payload.endpoint,
+        keys=payload.keys,
+        fcm_token=payload.fcm_token,
+    )
+    return {"status": "subscribed", "user_id": str(current_user["id"])}
+
+
+@router.get("/api/notifications/stream")
+async def stream_notifications(token: str = Query(..., min_length=10)) -> StreamingResponse:
+    """Real-time Server-Sent Events (SSE) stream delivering targeted notifications per user."""
+    try:
+        decoded = decode_access_token(token)
+        uid = str(decoded.get("sub", ""))
+        user = UserRepository().get_by_id(uid)
+        if not user or user.get("status") != "ACTIVE":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session.")
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token.") from exc
+
+    svc = get_notification_service()
+    queue = svc.register_sse_client(user)
+
+    async def event_generator():
+        try:
+            yield f"data: {json.dumps({'type': 'connected', 'user_id': user['id']})}\n\n"
+            while True:
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield f"data: {json.dumps({'type': 'notification', 'notification': item})}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            svc.unregister_sse_client(str(user["id"]), queue)
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 @router.patch("/api/notifications/{notification_id}/read", response_model=NotificationPublic)

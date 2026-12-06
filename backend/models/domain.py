@@ -54,6 +54,7 @@ class AlertStatus(str, Enum):
 class AlertType(str, Enum):
     UNRECOGNIZED_PERSON = "UNRECOGNIZED_PERSON"
     REVIEW_REQUIRED = "REVIEW_REQUIRED"
+    DANGER_ZONE = "DANGER_ZONE"
 
 
 class NotificationStatus(str, Enum):

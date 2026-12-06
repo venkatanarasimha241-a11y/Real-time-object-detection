@@ -23,11 +23,17 @@ from backend.config import Settings, get_settings
 from backend.models.domain import MatchStatus
 from backend.repositories.camera_repository import CameraRepository
 from backend.repositories.system_repositories import SettingsRepository
+from ai.recognition.danger_detector import is_person_near_hazard
 from backend.schemas.common import (
     BoundingBox,
+    DangerZoneResult,
     FaceMatchResult,
     ObjectDetectionResult,
     ProcessFrameResponse,
+)
+from backend.services.danger_zone_service import (
+    DangerZoneService,
+    get_danger_zone_service,
 )
 from backend.services.embedding_service import EmbeddingService, get_embedding_service
 from backend.services.face_detection_service import (
@@ -59,6 +65,7 @@ class CameraService:
         routing_service: Optional[RoutingService] = None,
         firebase_service: Optional[FirebaseService] = None,
         object_detection_service: Optional[ObjectDetectionService] = None,
+        danger_zone_service: Optional[DangerZoneService] = None,
         settings: Optional[Settings] = None,
     ) -> None:
         self._camera_repo = camera_repo or CameraRepository()
@@ -71,6 +78,7 @@ class CameraService:
         self._object_detection_service = (
             object_detection_service or get_object_detection_service()
         )
+        self._danger_zone_service = danger_zone_service or get_danger_zone_service()
         self._settings = settings or get_settings()
         self._last_recognition_ts: Dict[str, float] = {}
         self._last_object_ts: Dict[str, float] = {}
@@ -122,7 +130,9 @@ class CameraService:
         frame_index: int = 0,
         force_recognize: bool = False,
         detect_objects: bool = True,
+        object_backend: Optional[str] = None,
         object_labels: Optional[List[str]] = None,
+        detect_danger_zones: bool = True,
     ) -> ProcessFrameResponse:
         """Process a single incoming camera frame through detection, embedding, matching, and routing."""
         started = time.perf_counter()
@@ -163,7 +173,9 @@ class CameraService:
                         should_detect_objects = True
             if should_detect_objects:
                 raw_objects = self._object_detection_service.detect_objects(
-                    frame, labels=object_labels
+                    frame,
+                    labels=object_labels,
+                    backend_override=object_backend,
                 )
                 object_results = [
                     ObjectDetectionResult(
@@ -179,9 +191,30 @@ class CameraService:
                     for obj in raw_objects
                 ]
 
+        # Danger zone detection (Fire, Manhole Pits, Rivers, Canals, Cyclones, etc.)
+        raw_hazards = (
+            self._danger_zone_service.detect_hazards(
+                frame, use_owlvit=(object_backend == "owlvit")
+            )
+            if detect_danger_zones
+            else []
+        )
+
         # Face detection runs on active frames
         detections = self._detection_service.detect_faces(frame)
         if not detections:
+            danger_only = [
+                DangerZoneResult(
+                    hazard_type=hz.hazard_type,
+                    severity=hz.severity,
+                    confidence=hz.confidence,
+                    bbox=BoundingBox(
+                        x=hz.bbox[0], y=hz.bbox[1], width=hz.bbox[2], height=hz.bbox[3]
+                    ),
+                    person_nearby=False,
+                )
+                for hz in raw_hazards
+            ]
             elapsed_ms = (time.perf_counter() - started) * 1000.0
             return ProcessFrameResponse(
                 camera_id=camera_id,
@@ -193,6 +226,8 @@ class CameraService:
                 results=[],
                 objects_detected=len(object_results),
                 objects=object_results,
+                danger_zones_detected=len(danger_only),
+                danger_zones=danger_only,
                 processing_ms=round(elapsed_ms, 2),
             )
 
@@ -305,6 +340,70 @@ class CameraService:
                 )
             )
 
+        # Check person-to-danger-zone proximity and emit targeted hazard alerts
+        danger_results: List[DangerZoneResult] = []
+        for hz in raw_hazards:
+            nearby_person_meta: Optional[Dict] = None
+            person_near = False
+            for face_res in results:
+                p_box = (
+                    face_res.bbox.x,
+                    face_res.bbox.y,
+                    face_res.bbox.width,
+                    face_res.bbox.height,
+                )
+                near, _ = is_person_near_hazard(
+                    p_box,
+                    hz.bbox,
+                    frame_w,
+                    frame_h,
+                    proximity_threshold=self._settings.danger_proximity_threshold,
+                )
+                if near:
+                    person_near = True
+                    if face_res.person_id:
+                        nearby_person_meta = {
+                            "id": face_res.person_id,
+                            "name": face_res.person_name,
+                            "department_id": face_res.department_id,
+                        }
+                    break
+
+            hazard_alert_id: Optional[str] = None
+            if person_near and should_run_recognition:
+                snap = (
+                    self._save_snapshot(frame, hz.bbox, camera_id)
+                    if tuning["save_snapshots"]
+                    else None
+                )
+                alert_doc = self._routing_service.route_danger_zone_alert(
+                    camera=camera,
+                    hazard_type=hz.hazard_type,
+                    severity=hz.severity,
+                    confidence=hz.confidence,
+                    person_meta=nearby_person_meta,
+                    snapshot_url=snap,
+                )
+                hazard_alert_id = str(alert_doc["id"])
+
+            danger_results.append(
+                DangerZoneResult(
+                    hazard_type=hz.hazard_type,
+                    severity=hz.severity,
+                    confidence=hz.confidence,
+                    bbox=BoundingBox(
+                        x=hz.bbox[0], y=hz.bbox[1], width=hz.bbox[2], height=hz.bbox[3]
+                    ),
+                    person_nearby=person_near,
+                    affected_person_name=(
+                        nearby_person_meta["name"]
+                        if nearby_person_meta
+                        else ("Unrecognized Person" if person_near else None)
+                    ),
+                    alert_id=hazard_alert_id,
+                )
+            )
+
         elapsed_ms = (time.perf_counter() - started) * 1000.0
         return ProcessFrameResponse(
             camera_id=camera_id,
@@ -316,6 +415,8 @@ class CameraService:
             results=results,
             objects_detected=len(object_results),
             objects=object_results,
+            danger_zones_detected=len(danger_results),
+            danger_zones=danger_results,
             processing_ms=round(elapsed_ms, 2),
         )
 

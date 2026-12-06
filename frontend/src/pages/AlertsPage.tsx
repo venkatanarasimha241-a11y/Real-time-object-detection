@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Eye, RefreshCw } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { CheckCircle2, Download, Eye, RefreshCw, UserPlus } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { AlertBanner } from "../components/ui/AlertBanner";
 import { Badge, statusBadgeTone } from "../components/ui/Badge";
@@ -13,10 +14,16 @@ import { Typography } from "../components/ui/Typography";
 import { useAuth } from "../hooks/useAuth";
 import { campusService } from "../services/campusService";
 import type { AlertPublic, CameraPublic } from "../types/api";
-import { formatConfidence, formatStatusLabel, formatTimestamp } from "../utils/formatters";
+import {
+  exportRowsToCsv,
+  formatConfidence,
+  formatStatusLabel,
+  formatTimestamp,
+} from "../utils/formatters";
 
 export const AlertsPage: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [alerts, setAlerts] = useState<AlertPublic[]>([]);
   const [cameras, setCameras] = useState<CameraPublic[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
@@ -112,6 +119,29 @@ export const AlertsPage: React.FC = () => {
               <Button variant="ghost" size="sm" onClick={resetFilters}>
                 Reset
               </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  exportRowsToCsv(
+                    "campus-security-alerts.csv",
+                    ["Timestamp", "Type", "Label", "Camera", "Confidence", "Status", "Reviewed By", "Notes"],
+                    alerts.map((a) => [
+                      a.timestamp,
+                      a.type,
+                      a.label,
+                      a.camera_name,
+                      formatConfidence(a.confidence),
+                      a.status,
+                      a.reviewed_by ?? "",
+                      a.notes ?? "",
+                    ])
+                  )
+                }
+              >
+                <Download size={15} />
+                Export CSV
+              </Button>
               <Button variant="secondary" onClick={() => void loadAlerts()}>
                 <RefreshCw size={15} />
                 Refresh Queue
@@ -141,6 +171,7 @@ export const AlertsPage: React.FC = () => {
                 { value: "", label: "All Types" },
                 { value: "UNRECOGNIZED_PERSON", label: "Unrecognized / Not Verified" },
                 { value: "REVIEW_REQUIRED", label: "Pending Verification" },
+                { value: "DANGER_ZONE", label: "Danger Zone Hazard" },
               ]}
             />
             <Select
@@ -270,6 +301,20 @@ export const AlertsPage: React.FC = () => {
                           <CheckCircle2 size={14} />
                           Resolve
                         </Button>
+                        {row.snapshot_url && user?.role === "SUPER_ADMIN" && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() =>
+                              navigate("/persons/register", {
+                                state: { snapshotUrl: row.snapshot_url },
+                              })
+                            }
+                          >
+                            <UserPlus size={14} />
+                            Enroll
+                          </Button>
+                        )}
                       </Row>
                     </Stack>
                   ) : (

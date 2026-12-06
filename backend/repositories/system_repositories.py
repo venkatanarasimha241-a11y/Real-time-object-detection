@@ -25,3 +25,7 @@ class AuditLogRepository(BaseRepository):
 
 class SettingsRepository(BaseRepository):
     collection_name = "system_settings"
+
+
+class PushSubscriptionRepository(BaseRepository):
+    collection_name = "push_subscriptions"

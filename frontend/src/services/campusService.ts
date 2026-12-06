@@ -2,6 +2,7 @@ import type {
   AlertListResponse,
   AlertPublic,
   AlertStatus,
+  AuditLogEntry,
   CameraCreatePayload,
   CameraPublic,
   DashboardStatistics,
@@ -14,6 +15,7 @@ import type {
   PersonListResponse,
   PersonRegisterResponse,
   ProcessFrameResponse,
+  PushConfigResponse,
   RecentEventItem,
   SystemSettingsPublic,
 } from "../types/api";
@@ -130,7 +132,9 @@ export const campusService = {
     frameIndex: number;
     forceRecognize?: boolean;
     detectObjects?: boolean;
+    objectBackend?: "yolo" | "owlvit";
     objectLabels?: string[];
+    detectDangerZones?: boolean;
   }): Promise<ProcessFrameResponse> {
     return apiRequest<ProcessFrameResponse>("/api/detections/process", {
       method: "POST",
@@ -140,7 +144,9 @@ export const campusService = {
         frame_index: payload.frameIndex,
         force_recognize: payload.forceRecognize ?? false,
         detect_objects: payload.detectObjects ?? true,
+        object_backend: payload.objectBackend,
         object_labels: payload.objectLabels,
+        detect_danger_zones: payload.detectDangerZones ?? true,
       }),
     });
   },
@@ -201,6 +207,25 @@ export const campusService = {
 
   async getNotifications(limit = 15): Promise<NotificationPublic[]> {
     return apiRequest<NotificationPublic[]>(`/api/notifications?limit=${limit}`);
+  },
+
+  async getPushConfig(): Promise<PushConfigResponse> {
+    return apiRequest<PushConfigResponse>("/api/notifications/push-config");
+  },
+
+  async subscribeWebPush(payload: {
+    endpoint: string;
+    keys?: Record<string, string>;
+    fcm_token?: string;
+  }): Promise<{ status: string; user_id: string }> {
+    return apiRequest<{ status: string; user_id: string }>("/api/notifications/subscribe", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getAuditLogs(limit = 50): Promise<AuditLogEntry[]> {
+    return apiRequest<AuditLogEntry[]>(`/api/audit-logs?limit=${limit}`);
   },
 
   async markNotificationRead(id: string): Promise<NotificationPublic> {

@@ -1,5 +1,9 @@
 import React, { useEffect, useRef } from "react";
-import type { FaceMatchResult, ObjectDetectionResult } from "../../types/api";
+import type {
+  DangerZoneResult,
+  FaceMatchResult,
+  ObjectDetectionResult,
+} from "../../types/api";
 import { formatConfidence } from "../../utils/formatters";
 import { Typography } from "../ui/Typography";
 
@@ -7,6 +11,7 @@ export interface WebcamMonitorCanvasProps {
   stream: MediaStream | null;
   results: FaceMatchResult[];
   objects?: ObjectDetectionResult[];
+  dangerZones?: DangerZoneResult[];
   frameSize: { width: number; height: number } | null;
   videoRef: React.RefObject<HTMLVideoElement>;
 }
@@ -26,6 +31,7 @@ export const WebcamMonitorCanvas: React.FC<WebcamMonitorCanvasProps> = ({
   stream,
   results,
   objects = [],
+  dangerZones = [],
   frameSize,
   videoRef,
 }) => {
@@ -56,6 +62,30 @@ export const WebcamMonitorCanvas: React.FC<WebcamMonitorCanvasProps> = ({
     if (canvas.height !== height) canvas.height = height;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw detected Danger Zones (bright red/orange hazard boxes)
+    for (const hz of dangerZones) {
+      const { x, y, width: bw, height: bh } = hz.bbox;
+      const hzColor = hz.person_nearby ? "#dc2626" : "#ea580c";
+
+      ctx.strokeStyle = hzColor;
+      ctx.lineWidth = hz.person_nearby ? 4 : 3;
+      ctx.strokeRect(x, y, bw, bh);
+
+      const hzLabel = hz.person_nearby
+        ? `DANGER: ${hz.hazard_type} (${hz.affected_person_name ?? "Person Nearby"}!)`
+        : `Hazard: ${hz.hazard_type} (${formatConfidence(hz.confidence)})`;
+      ctx.font = "700 13px Inter, sans-serif";
+      const metrics = ctx.measureText(hzLabel);
+      const pillW = Math.max(metrics.width + 16, 130);
+      const pillH = 26;
+      const pillY = Math.max(0, y - pillH - 2);
+
+      ctx.fillStyle = hzColor;
+      ctx.fillRect(x, pillY, pillW, pillH);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(hzLabel, x + 8, pillY + 18);
+    }
 
     // Draw detected everyday objects (violet boxes + object name)
     for (const obj of objects) {
@@ -105,7 +135,7 @@ export const WebcamMonitorCanvas: React.FC<WebcamMonitorCanvasProps> = ({
       ctx.fillStyle = "#ffffff";
       ctx.fillText(labelText, x + 8, pillY + 18);
     }
-  }, [results, objects, frameSize]);
+  }, [results, objects, dangerZones, frameSize]);
 
   return (
     <div className="camera-stage">
