@@ -218,7 +218,8 @@ async def stream_notifications(token: str = Query(..., min_length=10)) -> Stream
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token.") from exc
 
     svc = get_notification_service()
-    queue = svc.register_sse_client(user)
+    entry = svc.register_sse_client(user)
+    _, queue = entry
 
     async def event_generator():
         try:
@@ -230,9 +231,48 @@ async def stream_notifications(token: str = Query(..., min_length=10)) -> Stream
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"
         finally:
-            svc.unregister_sse_client(str(user["id"]), queue)
+            svc.unregister_sse_client(str(user["id"]), entry)
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/api/notifications/test", response_model=NotificationPublic)
+async def send_test_notification(
+    current_user: Dict = Depends(get_current_user),
+) -> NotificationPublic:
+    """Send a targeted test Web & Browser Notification to the current user only."""
+    saved = get_notification_service().notify(
+        message=f"Test notification delivered specifically to {current_user['name']} ({current_user['role']}).",
+        target_user_id=str(current_user["id"]),
+        category="IDENTITY",
+        severity="INFO",
+    )
+    if not saved:
+        raise HTTPException(status_code=500, detail="Failed to create test notification.")
+    return NotificationPublic(**saved)
+
+
+@router.post("/api/notifications/read-all")
+async def mark_all_notifications_read(
+    current_user: Dict = Depends(get_current_user),
+) -> Dict[str, int]:
+    """Mark all visible targeted notifications for the current user as READ."""
+    svc = get_notification_service()
+    items = svc.list_notifications_for_user(current_user, limit=100)
+    updated = 0
+    for item in items:
+        if item.get("status") != "READ":
+            svc.mark_read(str(item["id"]))
+            updated += 1
+    return {"marked_read": updated}
 
 
 @router.patch("/api/notifications/{notification_id}/read", response_model=NotificationPublic)

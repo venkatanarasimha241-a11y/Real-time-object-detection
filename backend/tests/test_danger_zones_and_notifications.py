@@ -106,3 +106,16 @@ def test_vapid_push_config_and_subscription_never_leaks_private_key(
     )
     assert sub.status_code == 201
     assert sub.json()["status"] == "subscribed"
+
+    # Test notification targets ONLY the calling user
+    test_notif = client.post("/api/notifications/test", headers=headers)
+    assert test_notif.status_code == 200
+    assert test_notif.json()["target_user_id"] == "user-security"
+
+    cse_headers = get_auth_headers(client, "cse.admin@campus.edu", "Dept@123")
+    cse_list = client.get("/api/notifications", headers=cse_headers).json()
+    assert not any(n["id"] == test_notif.json()["id"] for n in cse_list)
+
+    read_all = client.post("/api/notifications/read-all", headers=headers)
+    assert read_all.status_code == 200
+    assert read_all.json()["marked_read"] >= 1

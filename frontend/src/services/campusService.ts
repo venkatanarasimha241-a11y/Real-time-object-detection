@@ -261,6 +261,18 @@ export const campusService = {
     });
   },
 
+  async sendTestNotification(): Promise<NotificationPublic> {
+    return apiRequest<NotificationPublic>("/api/notifications/test", {
+      method: "POST",
+    });
+  },
+
+  async markAllNotificationsRead(): Promise<{ marked_read: number }> {
+    return apiRequest<{ marked_read: number }>("/api/notifications/read-all", {
+      method: "POST",
+    });
+  },
+
   async getSettings(): Promise<SystemSettingsPublic> {
     return apiRequest<SystemSettingsPublic>("/api/settings");
   },

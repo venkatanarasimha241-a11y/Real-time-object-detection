@@ -75,7 +75,7 @@ class NotificationService:
             *(extra_channels or []),
         ]
         self._sse_lock = threading.Lock()
-        self._subscribers: Dict[str, Set[asyncio.Queue]] = {}
+        self._subscribers: Dict[str, Set[tuple[asyncio.AbstractEventLoop, asyncio.Queue]]] = {}
 
     def _is_visible_to_user(self, notif: Dict[str, Any], user: Dict[str, Any]) -> bool:
         """Strict per-user & per-role/department targeting check."""
@@ -220,30 +220,36 @@ class NotificationService:
             "web_push_enabled": bool(pub and "your-vapid" not in pub),
         }
 
-    def register_sse_client(self, user: Dict[str, Any]) -> asyncio.Queue:
+    def register_sse_client(
+        self, user: Dict[str, Any]
+    ) -> tuple[asyncio.AbstractEventLoop, asyncio.Queue]:
+        loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue(maxsize=50)
+        entry = (loop, queue)
         uid = str(user["id"])
         with self._sse_lock:
-            self._subscribers.setdefault(uid, set()).add(queue)
-        return queue
+            self._subscribers.setdefault(uid, set()).add(entry)
+        return entry
 
-    def unregister_sse_client(self, user_id: str, queue: asyncio.Queue) -> None:
+    def unregister_sse_client(
+        self, user_id: str, entry: tuple[asyncio.AbstractEventLoop, asyncio.Queue]
+    ) -> None:
         with self._sse_lock:
-            queues = self._subscribers.get(user_id)
-            if queues and queue in queues:
-                queues.remove(queue)
+            entries = self._subscribers.get(user_id)
+            if entries and entry in entries:
+                entries.remove(entry)
 
     def _broadcast_to_matching_sse(self, notif: Dict[str, Any]) -> None:
         users_by_id = {str(u["id"]): u for u in UserRepository().list_all(order_by=None)}
         with self._sse_lock:
-            for uid, queues in self._subscribers.items():
+            for uid, entries in self._subscribers.items():
                 user = users_by_id.get(uid)
                 if not user or not self._is_visible_to_user(notif, user):
                     continue
-                for q in list(queues):
+                for loop, q in list(entries):
                     try:
-                        q.put_nowait(notif)
-                    except asyncio.QueueFull:
+                        loop.call_soon_threadsafe(q.put_nowait, notif)
+                    except Exception:
                         pass
 
 

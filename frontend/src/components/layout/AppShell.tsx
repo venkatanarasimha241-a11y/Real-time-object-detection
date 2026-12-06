@@ -111,75 +111,136 @@ export const AppShell: React.FC<{
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationPublic[]>([]);
   const [liveToast, setLiveToast] = useState<NotificationPublic | null>(null);
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
   const [pushEnabled, setPushEnabled] = useState<boolean>(
     typeof Notification !== "undefined" && Notification.permission === "granted"
   );
+  const seenIdsRef = React.useRef<Set<string>>(new Set());
 
-  const showBrowserNotification = (notif: NotificationPublic) => {
+  const showBrowserNotification = async (notif: NotificationPublic) => {
     setLiveToast(notif);
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      try {
-        new Notification(
-          notif.category === "DANGER_ZONE"
-            ? "CampusVision Danger Zone Alert"
-            : "CampusVision Targeted Notification",
-          {
-            body: notif.message,
-            tag: notif.id,
-          }
-        );
-      } catch {
-        // Ignore browser notification errors in restricted contexts
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") {
+      return;
+    }
+    const titleText =
+      notif.category === "DANGER_ZONE"
+        ? "CampusVision Danger Zone Alert"
+        : "CampusVision Targeted Notification";
+    const options: NotificationOptions = {
+      body: notif.message,
+      icon: "https://res.cloudinary.com/yuvxajzx/image/upload/v1796555500/AI_Surveillance_Detection_Emblem.png",
+      badge: "https://res.cloudinary.com/yuvxajzx/image/upload/v1796555500/AI_Surveillance_Detection_Emblem.png",
+      tag: notif.id,
+    };
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+        if (reg) {
+          await reg.showNotification(titleText, options);
+          return;
+        }
       }
+      new Notification(titleText, options);
+    } catch {
+      // Fallback if browser blocks background notification API
+    }
+  };
+
+  const registerServiceWorkerPush = async () => {
+    try {
+      const cfg = await campusService.getPushConfig();
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.register("/sw.js");
+        if (cfg.web_push_enabled && "pushManager" in reg) {
+          const existing = await reg.pushManager.getSubscription();
+          const sub =
+            existing ??
+            (await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(cfg.vapid_public_key) as BufferSource,
+            }));
+          const raw = sub.toJSON();
+          await campusService.subscribeWebPush({
+            endpoint: sub.endpoint,
+            keys: (raw.keys as Record<string, string>) ?? {},
+          });
+        }
+      }
+    } catch {
+      // Direct browser Notification API still works even if pushManager fails offline
     }
   };
 
   const enableWebPush = async () => {
-    if (typeof Notification === "undefined") return;
+    setNotifFeedback(null);
+    if (typeof Notification === "undefined") {
+      setNotifFeedback("This browser does not support desktop/web notifications.");
+      return;
+    }
     const permission = await Notification.requestPermission();
-    setPushEnabled(permission === "granted");
-    if (permission !== "granted") return;
+    const granted = permission === "granted";
+    setPushEnabled(granted);
+    if (!granted) {
+      setNotifFeedback("Browser notifications are blocked. Allow notifications in site settings.");
+      return;
+    }
+    await registerServiceWorkerPush();
+    setNotifFeedback("Web & Browser Notifications enabled for your account.");
+  };
 
+  const triggerTestNotification = async () => {
+    setNotifFeedback(null);
     try {
-      const cfg = await campusService.getPushConfig();
-      if ("serviceWorker" in navigator && cfg.web_push_enabled) {
-        const reg = await navigator.serviceWorker.register("/sw.js");
-        const existing = await reg.pushManager.getSubscription();
-        const sub =
-          existing ??
-          (await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(cfg.vapid_public_key) as BufferSource,
-          }));
-        const raw = sub.toJSON();
-        await campusService.subscribeWebPush({
-          endpoint: sub.endpoint,
-          keys: (raw.keys as Record<string, string>) ?? {},
-        });
+      if (typeof Notification !== "undefined" && Notification.permission === "default") {
+        await enableWebPush();
       }
-    } catch {
-      // Direct browser Notification API still works even if pushManager is unavailable
+      const created = await campusService.sendTestNotification();
+      if (!seenIdsRef.current.has(created.id)) {
+        seenIdsRef.current.add(created.id);
+        setNotifications((prev) => [created, ...prev].slice(0, 15));
+        setUnreadCount((c) => c + 1);
+        void showBrowserNotification(created);
+      }
+    } catch (err) {
+      setNotifFeedback(
+        err instanceof Error ? err.message : "Failed to send test notification."
+      );
     }
   };
 
   useEffect(() => {
     let active = true;
-    const loadNotifications = async () => {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      void registerServiceWorkerPush();
+    }
+
+    const syncNotifications = async (notifyNew: boolean) => {
       try {
         const list = await campusService.getNotifications(12);
         if (!active) return;
+        for (const item of list) {
+          if (!seenIdsRef.current.has(item.id)) {
+            seenIdsRef.current.add(item.id);
+            if (notifyNew && item.status === "UNREAD") {
+              void showBrowserNotification(item);
+            }
+          }
+        }
         setNotifications(list);
         setUnreadCount(list.filter((n) => n.status === "UNREAD").length);
       } catch {
         // Non-blocking notification fetch
       }
     };
-    void loadNotifications();
+    void syncNotifications(false);
 
     const token = getStoredToken();
+    const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "";
     let es: EventSource | null = null;
     if (token && typeof EventSource !== "undefined") {
-      es = new EventSource(`/api/notifications/stream?token=${encodeURIComponent(token)}`);
+      es = new EventSource(
+        `${apiBase}/api/notifications/stream?token=${encodeURIComponent(token)}`
+      );
       es.onmessage = (event) => {
         try {
           const parsed = JSON.parse(event.data) as {
@@ -188,9 +249,12 @@ export const AppShell: React.FC<{
           };
           if (parsed.type === "notification" && parsed.notification && active) {
             const incoming = parsed.notification;
-            setNotifications((prev) => [incoming, ...prev].slice(0, 15));
-            setUnreadCount((c) => c + 1);
-            showBrowserNotification(incoming);
+            if (!seenIdsRef.current.has(incoming.id)) {
+              seenIdsRef.current.add(incoming.id);
+              setNotifications((prev) => [incoming, ...prev].slice(0, 15));
+              setUnreadCount((c) => c + 1);
+              void showBrowserNotification(incoming);
+            }
           }
         } catch {
           // Ignore malformed SSE event
@@ -198,8 +262,13 @@ export const AppShell: React.FC<{
       };
     }
 
+    const pollTimer = window.setInterval(() => {
+      void syncNotifications(true);
+    }, 8000);
+
     return () => {
       active = false;
+      window.clearInterval(pollTimer);
       if (es) es.close();
     };
   }, []);
@@ -301,11 +370,16 @@ export const AppShell: React.FC<{
           </Row>
 
           <Row gap={3}>
-            {!pushEnabled && (
-              <Button variant="ghost" size="sm" onClick={() => void enableWebPush()}>
-                Enable Web Push
+            {!pushEnabled ? (
+              <Button variant="primary" size="sm" onClick={() => void enableWebPush()}>
+                Enable Notifications
               </Button>
+            ) : (
+              <Badge tone="success">Notifications Active</Badge>
             )}
+            <Button variant="ghost" size="sm" onClick={() => void triggerTestNotification()}>
+              Test Notification
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => navigate("/alerts")}>
               <Bell size={15} />
               {unreadCount > 0 ? `${unreadCount} New Alerts` : `${notifications.length} Alerts`}
@@ -314,6 +388,13 @@ export const AppShell: React.FC<{
         </header>
 
         <main className="app-content">
+          {notifFeedback && (
+            <AlertBanner
+              tone="info"
+              message={notifFeedback}
+              onDismiss={() => setNotifFeedback(null)}
+            />
+          )}
           {liveToast && (
             <AlertBanner
               tone={liveToast.category === "DANGER_ZONE" ? "danger" : "info"}
