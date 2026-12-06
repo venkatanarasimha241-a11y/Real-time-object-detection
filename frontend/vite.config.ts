@@ -24,6 +24,7 @@ export default defineConfig({
         manualChunks: {
           "vendor-react": ["react", "react-dom", "react-router-dom"],
           "vendor-charts": ["recharts", "lucide-react"],
+          "vendor-export": ["jspdf", "html2canvas"],
         },
       },
     },

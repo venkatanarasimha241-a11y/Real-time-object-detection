@@ -39,7 +39,6 @@ import type {
   RecentEventItem,
 } from "../types/api";
 import { formatConfidence, formatStatusLabel, formatTimestamp } from "../utils/formatters";
-import { exportDashboardToDoc, exportDashboardToPdf } from "../utils/dashboardExport";
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -130,6 +129,7 @@ export const DashboardPage: React.FC = () => {
     setExporting(true);
     setError(null);
     try {
+      const { exportDashboardToPdf } = await import("../utils/dashboardExport");
       await exportDashboardToPdf(dashboardExportRef.current);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to export PDF.");
@@ -142,6 +142,7 @@ export const DashboardPage: React.FC = () => {
     setExporting(true);
     setError(null);
     try {
+      const { exportDashboardToDoc } = await import("../utils/dashboardExport");
       await exportDashboardToDoc({
         title,
         summary,
