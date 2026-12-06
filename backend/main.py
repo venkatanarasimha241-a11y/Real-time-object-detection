@@ -57,6 +57,11 @@ def create_app() -> FastAPI:
             content={"detail": "An internal server error occurred. Check backend logs for details."},
         )
 
+    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    async def root_status() -> Dict[str, str]:
+        """Root health endpoint for cloud platform probes (Render, Hugging Face, etc.)."""
+        return {"status": "ok", "service": settings.app_name}
+
     @app.get("/health", tags=["Health"])
     async def health_check() -> Dict[str, Any]:
         """System health check reporting Firebase and AI readiness without secrets."""
