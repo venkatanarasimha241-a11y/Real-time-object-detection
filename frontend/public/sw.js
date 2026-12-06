@@ -10,6 +10,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || "CampusVision AI", {
       body: payload.body,
+      icon: "https://res.cloudinary.com/yuvxajzx/image/upload/v1796555500/AI_Surveillance_Detection_Emblem.png",
+      badge: "https://res.cloudinary.com/yuvxajzx/image/upload/v1796555500/AI_Surveillance_Detection_Emblem.png",
       tag: payload.tag || "campus-alert",
       requireInteraction: payload.severity === "CRITICAL",
     })

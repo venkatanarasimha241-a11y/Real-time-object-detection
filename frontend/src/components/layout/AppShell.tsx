@@ -218,14 +218,21 @@ export const AppShell: React.FC<{
       <aside className={`app-sidebar ${sidebarOpen ? "app-sidebar-open" : ""}`}>
         <div className="brand-pill">
           <Row between>
-            <Stack gap={1}>
-              <Typography variant="h3" tone="primary">
-                CampusVision AI
-              </Typography>
-              <Typography variant="caption" tone="secondary">
-                Smart Campus Security
-              </Typography>
-            </Stack>
+            <Row gap={2}>
+              <img
+                className="brand-logo-img"
+                src="https://res.cloudinary.com/yuvxajzx/image/upload/v1796555500/AI_Surveillance_Detection_Emblem.png"
+                alt="CampusVision AI Logo"
+              />
+              <Stack gap={1}>
+                <Typography variant="h3" tone="primary">
+                  CampusVision AI
+                </Typography>
+                <Typography variant="caption" tone="secondary">
+                  Smart Campus Security
+                </Typography>
+              </Stack>
+            </Row>
             <span className="mobile-menu-toggle">
               <Button variant="ghost" size="sm" onClick={() => setSidebarOpen(false)}>
                 <X size={18} />

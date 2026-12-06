@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
 import { AlertBanner } from "../components/ui/AlertBanner";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -47,8 +46,12 @@ export const LoginPage: React.FC = () => {
         <Card padding="lg">
           <Stack gap={6}>
             <Stack gap={2}>
-              <Row gap={2}>
-                <ShieldCheck size={24} />
+              <Row gap={3}>
+                <img
+                  className="login-logo-img"
+                  src="https://res.cloudinary.com/yuvxajzx/image/upload/v1796555500/AI_Surveillance_Detection_Emblem.png"
+                  alt="CampusVision AI Emblem"
+                />
                 <Typography variant="h1" tone="primary">
                   CampusVision AI
                 </Typography>

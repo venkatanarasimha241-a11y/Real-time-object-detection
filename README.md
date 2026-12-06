@@ -1,5 +1,8 @@
 <div align="center">
 
+<!-- Project Emblem Logo -->
+<img src="https://res.cloudinary.com/yuvxajzx/image/upload/v1796555500/AI_Surveillance_Detection_Emblem.png" width="110" alt="AI Surveillance Detection Emblem" />
+
 <!-- Animated 3D-Wave Gradient Hero Banner -->
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:2563eb,45:0ea5e9,100:10b981&height=225&section=header&text=Deep%20Learning-Based%20Intelligent%20Camera%20System&fontSize=28&fontColor=ffffff&animation=fadeIn&fontAlignY=36&desc=Real-Time%20Face%20%2B%20Object%20Detection%20%E2%80%A2%20Department%20Routing%20%E2%80%A2%20Firebase%20Cloud&descAlignY=57&descSize=15" width="100%" alt="Hero Banner" />
 
