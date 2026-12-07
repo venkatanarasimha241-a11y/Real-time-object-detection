@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/api/(.*)",
+      "destination": "https://real-time-object-detection-7urs.onrender.com/api/$1"
+    },
+    {
+      "source": "/health",
+      "destination": "https://real-time-object-detection-7urs.onrender.com/health"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
